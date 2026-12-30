@@ -88,13 +88,16 @@ input{width:100%;font:inherit;font-size:17px;padding:11px;border:2px solid #3d6f
 .seeds button{background:#7b8c5a;font-size:19px;border:3px solid transparent}.seeds small{font-size:10px}.seeds button.pick{border-color:#ffd12e;background:#3f7d2c}
 #pall{padding:11px;font-size:17px;background:#f2762e}
 #toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:7;background:#1d2b4aee;color:#ffd95a;font-weight:900;padding:14px 20px;border-radius:14px;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s;width:max-content;max-width:90%}#toast.on{opacity:1}
+#dist{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);display:flex;align-items:center;gap:6px;background:#1d2b4acc;color:#fff;border-radius:99px;padding:3px 4px;font-size:13px;white-space:nowrap}#dist[hidden]{display:none}#dist b{min-width:130px;text-align:center}#dist button{background:#3d5a99;width:30px;height:28px;border-radius:99px;font-size:12px}#dist button:disabled{opacity:.35}
+.seeds{overflow-x:auto;touch-action:pan-x;padding-bottom:4px}.seeds button{flex:0 0 66px!important}
+.ach{border:2px solid #e3e8f2;border-radius:12px;padding:5px 9px;margin-top:6px;font-size:12px;color:#667}.ach b{color:#23304a;font-size:13px}
 @media(min-width:820px){
  #panel{left:auto;right:12px;top:80px;bottom:auto;width:320px;max-height:calc(100% - 240px);border-radius:16px;box-shadow:0 8px 28px #0006}
 }
 </style></head><body>
 <div id="app">
  <header><div><div id="money"></div><div id="ps"></div></div><div id="co"><div id="coname"></div><div id="ttl"></div><span id="stage"></span></div></header>
- <div id="view"><canvas id="cv"></canvas><div id="goal"></div><div id="order"></div><div id="side"><button id="staffbtn"></button><button id="rbbtn"></button><button id="setbtn">⚙️<br>메뉴</button><button id="gofish">🎣<br>낚시</button><button id="gomine">⛏️<br>광산</button><button id="gofarm">🌾<br>농장</button></div></div>
+ <div id="view"><canvas id="cv"></canvas><div id="goal"></div><div id="order"></div><div id="dist"><button data-d="-1">◀</button><b></b><button data-d="1">▶</button></div><div id="side"><button id="staffbtn"></button><button id="rbbtn"></button><button id="setbtn">⚙️<br>메뉴</button><button id="gofish">🎣<br>낚시</button><button id="gomine">⛏️<br>광산</button><button id="gofarm">🌾<br>농장</button></div></div>
  <footer><div id="hint"></div><div id="stats"><span id="mk"></span><span id="st"></span><span id="sl"></span></div><div id="whrow"><div id="bar"><i></i></div><button id="wh"></button></div>
   <div id="btns"><button id="make"></button><button id="tool"></button></div></footer>
  <section id="panel"><div id="ph"><span id="pt"></span><button id="close">✕</button></div><div id="pb"></div></section>
@@ -110,7 +113,7 @@ input{width:100%;font:inherit;font-size:17px;padding:11px;border:2px solid #3d6f
  <div id="win"><div></div></div>
 </div>
 <script>
-const SIZE=4,MAXLV=15,GOAL=5;
+const SIZE=4,MAXLV=15,GOAL=5,HMAX=40;
 // make: 초당 생산, sell: 초당 판매, need: 누적 매출이 이만큼 되면 열림
 const B={
  shop:{name:'공방',desc:'물건을 만들어요',cost:40,make:1,need:0},
@@ -123,15 +126,15 @@ const B={
  port:{name:'물류센터',desc:'트럭으로 전국에 팔아요',cost:35000,sell:210,need:40000,hq:true},
  rocket:{name:'우주 공장',desc:'우주에서 물건을 만들어요',cost:400000,make:1500,need:0,hq:true,rb:1},
  space:{name:'우주 항구',desc:'온 우주에 물건을 팔아요',cost:350000,sell:1900,need:0,hq:true,rb:1}};
-const fresh=()=>({money:30,total:0,stock:0,tool:0,wh:0,bait:0,rod:0,luck:0,staff:0,rebirth:0,pick:0,ore:0,depth:0,wall:newWall(0,0),farm:Array(9).fill(null),seed:0,fert:0,dex:{},title:false,plots:Array(SIZE*SIZE).fill(null),name:'',won:false,made:0});
+const fresh=()=>({money:30,total:0,stock:0,tool:0,wh:0,bait:0,rod:0,luck:0,staff:0,rebirth:0,pick:0,ore:0,depth:0,wall:newWall(0,0),farm:Array(9).fill(null),seed:0,fert:0,dex:{},title:false,plots:Array(SIZE*SIZE*5).fill(null),name:'',won:false,made:0,dist:0,ach:[],clicks:0,fishN:0,oreN:0,harvN:0,ordN:0});
 const count=(s,k)=>s.plots.filter(p=>p&&p.k===k).length;
 const hqLv=s=>(s.plots.find(p=>p&&p.k==='hq')||{lv:0}).lv;
 const labLv=s=>s.plots.reduce((a,p)=>a+(p&&p.k==='lab'?p.lv:0),0);
-const price=s=>2*(1+.2*labLv(s))*(1+.6*hqLv(s))*(s.title?BOOST:1)*(1+s.rebirth);
+const price=s=>2*(1+.2*labLv(s))*(1+.6*hqLv(s))*titleBoost(s)*(1+.03*achCount(s))*(1+s.rebirth);
 const rate=(s,key)=>s.plots.reduce((a,p)=>a+(p&&B[p.k][key]?B[p.k][key]*Math.pow(1.6,p.lv-1):0),0);
 const cap=s=>Math.max(40,rate(s,'make')*20)*Math.pow(2,s.wh);
 const whCost=s=>Math.round(50*Math.pow(2.5,s.wh));
-function expand(s){const c=whCost(s);if(s.money<c||s.wh>=MAXLV)return false;s.money-=c;s.wh++;return true}
+function expand(s){const c=whCost(s);if(s.money<c||s.wh>=HMAX)return false;s.money-=c;s.wh++;return true}
 const unlocked=(s,k)=>s.total>=B[k].need&&(!B[k].hq||hqLv(s)>0)&&(!B[k].rb||s.rebirth>=B[k].rb);
 const buildCost=(s,k)=>Math.round(B[k].cost*Math.pow(1.45,count(s,k)));
 const upCost=p=>Math.round(p.k==='hq'?B.hq.cost*Math.pow(3.6,p.lv):B[p.k].cost*Math.pow(1.9,p.lv)*(p.k==='lab'?1.3:1));
@@ -141,10 +144,10 @@ const clickMake=s=>1+s.tool;
 function build(s,i,k){const c=buildCost(s,k);if(s.plots[i]||!unlocked(s,k)||s.money<c||(B[k].one&&count(s,k)))return false;s.money-=c;s.plots[i]={k,lv:1,born:0};return true}
 function upgrade(s,i){const p=s.plots[i];if(!p||p.lv>=maxLv(p))return false;const c=upCost(p);if(s.money<c)return false;s.money-=c;p.lv++;if(p.k==='hq'&&p.lv>=GOAL)s.won=true;return true}
 function demolish(s,i){const p=s.plots[i];if(!p||p.k==='hq')return false;s.money+=Math.round(B[p.k].cost*.5);s.plots[i]=null;return true}
-function tool(s){const c=toolCost(s);if(s.money<c||s.tool>=MAXLV)return false;s.money-=c;s.tool++;return true}
+function tool(s){const c=toolCost(s);if(s.money<c||s.tool>=HMAX)return false;s.money-=c;s.tool++;return true}
 function earn(s,v){s.money+=v;s.total+=v}
 // 손으로 만든 건 바로 팔림
-function click(s){const v=clickMake(s)*price(s);earn(s,v);s.made+=clickMake(s);return v}
+function click(s){s.clicks++;const v=clickMake(s)*price(s);earn(s,v);s.made+=clickMake(s);return v}
 function tick(s,dt){const m=rate(s,'make')*dt;s.made+=m;s.stock+=m;if(s.staff)earn(s,s.staff*clickMake(s)*price(s)*dt);const q=Math.min(s.stock,rate(s,'sell')*dt);s.stock=Math.min(cap(s),s.stock-q);earn(s,q*price(s))}
 // 낚시: 이름, 기본 값, 희귀도(0~4), 색, 크기, 긴 몸
 const RAR=[['흔함',10,'#7d8899'],['보통',5,'#27a266'],['희귀',3.5,'#3d6fd6'],['영웅',2.5,'#9b51c9'],['전설',1.5,'#e89a10']];
@@ -153,6 +156,7 @@ const FISH=[['피라미',10,0,'#9fc4d8',.7],['송사리',10,0,'#c9c58a',.55],['�
 ['송어',65,2,'#e8899a',1.05],['배스',70,2,'#5f8f4a',1.1],['쏘가리',95,2,'#d0b050',1.1],['가물치',85,2,'#4a5a45',1.35,1],['장어',100,2,'#54505f',1.3,1],
 ['산천어',170,3,'#e2a860',1],['연어',190,3,'#f0806a',1.35],['철갑상어',230,3,'#7f93a8',1.45,1],['황금 잉어',600,4,'#ffc928',1.3]];
 const TITLE='전설의 강태공',BOOST=1.5;
+const titleBoost=s=>{const n=dexCount(s);return n>=100?3:n>=50?2:s.title||n>=20?BOOST:1};
 const dexCount=s=>FISH.reduce((a,_,i)=>a+(s.dex[i]?1:0),0);
 const FMAX=10,BITE_MS=2000;
 const baitCost=s=>Math.round(60*Math.pow(2,s.bait)),rodCost=s=>Math.round(80*Math.pow(2.2,s.rod)),luckCost=s=>Math.round(100*Math.pow(2.2,s.luck));
@@ -163,66 +167,108 @@ const biteDelay=(s,r)=>(3000+r*3000)*Math.pow(.9,s.bait);
 const cast=(s,now,r=Math.random())=>({at:now,biteAt:now+biteDelay(s,r)});
 const linePhase=(l,now)=>!l?'idle':now<l.biteAt?'wait':now<l.biteAt+BITE_MS?'bite':'gone';
 // 확률 강화: 등급이 높을수록 더 많이 늘어남
-const weight=(f,luck)=>RAR[f[2]][1]*(1+.12*luck*f[2]);
+// 희귀도마다 전체 확률은 그대로, 같은 희귀도 안에서 나눔. 아직 못 잡은 물고기는 2배
+const RTOT=[50,30,17.5,7.5,1.5];
+const weight=(f,luck,got=true)=>RTOT[f[2]]*(1+.12*luck*f[2])/FISH.filter(o=>o[2]===f[2]).length*(got?1:2);
 function odds(luck){const o=RAR.map(()=>0);let all=0;for(const f of FISH){o[f[2]]+=weight(f,luck);all+=weight(f,luck)}return o.map(v=>v/all)}
-function pickFish(r,luck=0){const all=FISH.reduce((a,f)=>a+weight(f,luck),0);let a=0;for(let i=0;i<FISH.length;i++){a+=weight(FISH[i],luck)/all;if(r<a)return i}return FISH.length-1}
+function pickFish(r,luck=0,dex=null){const w=FISH.map((f,i)=>weight(f,luck,!dex||!!dex[i])),all=w.reduce((a,b)=>a+b,0);let a=0;for(let i=0;i<FISH.length;i++){a+=w[i]/all;if(r<a)return i}return FISH.length-1}
 // 낚기: 문 상태면 잡고 값을 받음
-function reel(s,l,now,r=Math.random()){const ph=linePhase(l,now);if(ph!=='bite')return{ph};const i=pickFish(r,s.luck),v=fishValue(s,i);earn(s,v);const isNew=!s.dex[i];s.dex[i]=(s.dex[i]||0)+1;const got=!s.title&&dexCount(s)===FISH.length;if(got)s.title=true;return{ph,i,v,isNew,got}}
+function reel(s,l,now,r=Math.random()){const ph=linePhase(l,now);if(ph!=='bite')return{ph};const i=pickFish(r,s.luck,s.dex),v=fishValue(s,i);earn(s,v);s.fishN++;const isNew=!s.dex[i];s.dex[i]=(s.dex[i]||0)+1;const got=!s.title&&dexCount(s)>=20;if(got)s.title=true;return{ph,i,v,isNew,got}}
 // 직원: 한 명이 1초에 한 번씩 만들기를 대신 눌러줌
-const SMAX=10;
+const SMAX=50;
 const staffCost=s=>Math.round(500*Math.pow(1.9,s.staff));
 function hire(s){const c=staffCost(s);if(s.money<c||s.staff>=SMAX)return false;s.money-=c;s.staff++;return true}
 // 환생: 도감과 칭호만 남기고 처음부터, 대신 버는 돈이 늘어남
-function rebirth(s){if(!s.won)return false;Object.assign(s,fresh(),{rebirth:s.rebirth+1,dex:s.dex,title:s.title});return true}
+function rebirth(s){if(!s.won)return false;const{dex,title,ach,clicks,fishN,oreN,harvN,ordN}=s;Object.assign(s,fresh(),{rebirth:s.rebirth+1,dex,title,ach,clicks,fishN,oreN,harvN,ordN});return true}
 // 손님 주문
 const income=s=>Math.min(rate(s,'make'),rate(s,'sell'))*price(s)+s.staff*clickMake(s)*price(s);
-function makeOrder(s,r=Math.random()){const inc=income(s),cv=clickMake(s)*price(s),types=['click','fish','earn'];
+function makeOrder(s,r=Math.random()){const inc=income(s),cv=clickMake(s)*price(s),types=['click','fish','earn','dig','harvest'];
  if(s.plots.some(p=>p&&p.k!=='hq'&&p.lv<maxLv(p)))types.push('upgrade');
  const type=types[r*types.length|0];
- const need={click:30,fish:2,upgrade:2,earn:Math.round(inc*40+cv*25)}[type],time={click:30,fish:60,upgrade:60,earn:45}[type];
- const reward=Math.round(Math.max(80,inc*45+cv*25)*(type==='fish'?1.5:1));
+ const need={click:30,fish:2,upgrade:2,earn:Math.round(inc*40+cv*25),dig:8,harvest:3}[type],time={click:30,fish:60,upgrade:60,earn:45,dig:60,harvest:120}[type];
+ const reward=Math.round(Math.max(80,inc*45+cv*25)*(type==='fish'||type==='harvest'?1.5:1));
  return{type,need,time,reward,have:0}}
 // 광산: 이름, 값, 단단함, 색
 const ORE=[['돌',4,2,'#cbc2b6'],['석탄',10,3,'#2b2b33'],['철',22,5,'#e8a27a'],['금',60,8,'#ffcc2e'],['다이아',250,14,'#6fe8ff']];
 const MW=4,MH=3;
+// 3층 내려갈 때마다 새 광석이 나옴. 그 층에서 나오는 광석은 가장 좋은 5종
+const oreTop=depth=>Math.min(ORE.length-1,4+Math.floor(depth/3));
 const oreWeights=(ore,depth)=>[45,28,17,8,2].map((w,i)=>w*(1+(.12*ore+.03*Math.min(depth,20))*i));
 const oreOdds=s=>{const w=oreWeights(s.ore,s.depth),a=w.reduce((x,y)=>x+y,0);return w.map(v=>v/a)};
-function newWall(ore,depth,rnd=Math.random){const w=oreWeights(ore,depth),a=w.reduce((x,y)=>x+y,0);return Array.from({length:MW*MH},()=>{let r=rnd()*a,t=0;while(t<4&&r>=w[t])r-=w[t++];return{t,hp:ORE[t][2]}})}
-const oreValue=(s,t)=>Math.round(ORE[t][1]*(1+.15*Math.min(s.depth,20))*price(s)/2);
+function newWall(ore,depth,rnd=Math.random){const w=oreWeights(ore,depth),a=w.reduce((x,y)=>x+y,0);return Array.from({length:MW*MH},()=>{let r=rnd()*a,t=0;while(t<4&&r>=w[t])r-=w[t++];const k=oreTop(depth)-4+t;return{t:k,hp:ORE[k][2]}})}
+const oreValue=(s,t)=>Math.round(ORE[t][1]*(1+.15*Math.min(s.depth,40))*price(s)/2);
 function dig(s,i){const r=s.wall[i];if(!r)return null;r.hp-=1+s.pick;if(r.hp>0)return{t:r.t,broke:false};
- const v=oreValue(s,r.t);earn(s,v);s.wall[i]=null;const cleared=s.wall.every(x=>!x);if(cleared){s.depth++;s.wall=newWall(s.ore,s.depth)}return{t:r.t,broke:true,v,cleared}}
+ const v=oreValue(s,r.t);earn(s,v);s.oreN++;s.wall[i]=null;const cleared=s.wall.every(x=>!x);if(cleared){s.depth++;s.wall=newWall(s.ore,s.depth)}return{t:r.t,broke:true,v,cleared}}
 // 농장: 이름, 그림, 씨앗 값, 자라는 초, 파는 값
 const CROP=[['밀','🌾',10,10,25],['당근','🥕',40,25,110],['토마토','🍅',150,45,450],['수박','🍉',600,90,2100],['황금 사과','🍎',3000,180,12000]];
 const seedCost=(s,c)=>Math.round(CROP[c][2]*price(s)/2),cropValue=(s,c)=>Math.round(CROP[c][4]*price(s)/2);
 const growMs=(s,c)=>CROP[c][3]*1000*Math.pow(.9,s.fert);
 const left=(s,p,now)=>Math.max(0,p.at+growMs(s,p.c)-now);
 // 수확할 때의 물건 값에 맞춰 팔림
-function plant(s,i,now){const c=seedCost(s,s.seed);if(s.farm[i]||s.money<c)return false;s.money-=c;s.farm[i]={c:s.seed,at:now};return true}
-function harvest(s,i,now){const p=s.farm[i];if(!p||left(s,p,now)>0)return 0;const v=cropValue(s,p.c);earn(s,v);s.farm[i]=null;return v}
+function plant(s,i,now){const c=seedCost(s,s.seed);if(s.farm[i]||s.money<c||!cropOpen(s,s.seed))return false;s.money-=c;s.farm[i]={c:s.seed,at:now};return true}
+function harvest(s,i,now){const p=s.farm[i];if(!p||left(s,p,now)>0)return 0;const v=cropValue(s,p.c);earn(s,v);s.harvN++;s.farm[i]=null;return v}
 const UPBASE={pick:[120,2.3],ore:[150,2.3],fert:[200,2.3]};
+const UPMAX={pick:30,ore:10,fert:10};
 const upMineCost=(s,k)=>Math.round(UPBASE[k][0]*Math.pow(UPBASE[k][1],s[k]));
-function upMine(s,k){if(!UPBASE[k])return false;const c=upMineCost(s,k);if(s.money<c||s[k]>=10)return false;s.money-=c;s[k]++;return true}
+function upMine(s,k){if(!UPBASE[k])return false;const c=upMineCost(s,k);if(s.money<c||s[k]>=UPMAX[k])return false;s.money-=c;s[k]++;return true}
 // 저장한 값 불러오기 (모르는 건물이나 깨진 값은 버림)
 function restore(s,d){if(!d||!Number.isFinite(d.money)||!Array.isArray(d.plots))return false;const f=fresh();
  for(const k in f){const v=d[k];if(v!==undefined&&typeof v===typeof f[k]&&(typeof v!=='number'||Number.isFinite(v)))f[k]=v}
- f.plots=Array.from({length:SIZE*SIZE},(_,i)=>{const p=d.plots[i];return p&&B[p.k]?{k:p.k,lv:p.lv||1}:null});
+ f.ach=AC.map((c,i)=>Math.max(0,Math.min(c[2].length,(f.ach&&f.ach[i])|0)));if(!DIST[f.dist])f.dist=0;
+ f.plots=Array.from({length:SIZE*SIZE*5},(_,i)=>{const p=d.plots[i];return p&&B[p.k]?{k:p.k,lv:p.lv||1}:null});
  if(!Array.isArray(f.wall)||f.wall.length!==MW*MH||f.wall.some(r=>r&&!ORE[r.t]))f.wall=newWall(0,0);
  f.farm=Array.from({length:9},(_,i)=>{const p=d.farm&&d.farm[i];return p&&CROP[p.c]?p:null});if(!CROP[f.seed])f.seed=0;Object.assign(s,f);return true}
 const stage=s=>s.won?'대기업':hqLv(s)>=3?'중견기업':hqLv(s)?'주식회사':count(s,'factory')?'공장':count(s,'shop')?'작은 공방':'1인 작업장';
+
+/* ---------- 확장: 마을 5곳, 건물 50종, 물고기 100종, 광석 15종, 작물 25종, 업적 ---------- */
+// 마을: 이름, 필요한 누적 매출, 잔디 색 2개, 바닥 색
+const DIST=[['시작 마을',0,'#8fd072','#86c86a','#79c465'],['해변 도시',2e6,'#f1dc9c','#e8d08c','#e3c87e'],['설원 도시',3e8,'#eef5fb','#dde9f5','#cfdfee'],['사막 도시',5e10,'#e9b978','#dfab68','#d39d5a'],['우주 기지',1e13,'#8f86c4','#8279b8','#665d9c']];
+const TITLES=[[20,TITLE,1.5],[50,'바다의 지배자',2],[100,'물고기의 신',3]];
+const titleName=s=>{const n=dexCount(s);return n>=100?TITLES[2][1]:n>=50?TITLES[1][1]:s.title||n>=20?TITLE:''};
+const distOpen=(s,d)=>d===0||(hqLv(s)>0&&s.total>=DIST[d][1]);
+// 새 건물 40종 (만드는 곳 20 + 파는 곳 20). 모양 8가지 x 색 5가지
+const MAKERS=['전자 공장','자동차 공장','제약 공장','반도체 공장','배터리 공장','조선소','항공기 공장','바이오 센터','나노 공장','핵융합 발전소','양자 연구단지','달 기지','화성 공장','소행성 채굴장','토성 정제소','태양 궤도로','은하 조립선','차원 공방','시간 공장','창조의 용광로'];
+const SELLERS=['백화점','쇼핑몰','수출 항만','화물 공항','온라인 몰','방송국','드론 배송탑','해저 터널역','진공 열차역','세계 무역 타워','우주 엘리베이터','달 상점가','화성 무역소','소행성 시장','행성 우체국','은하 백화점','성단 거래소','차원 포털','시간 상점','우주 대시장'];
+const PAL=['#e8836a','#5fa8e0','#63bf82','#a680d8','#e8b23c'];
+for(let i=0;i<20;i++){const c=Math.round(9e5*Math.pow(4,i)),v=Math.round(3200*Math.pow(3.2,i)),rb=i>=18?3:i>=16?2:i>=11?1:0;
+ B['m'+i]={name:MAKERS[i],desc:'만드는 곳 '+(i+1)+'단계',cost:c,make:v,need:c,hq:true,rb,style:i%8,color:PAL[i%5]};
+ B['s'+i]={name:SELLERS[i],desc:'파는 곳 '+(i+1)+'단계',cost:Math.round(c*.88),sell:Math.round(v*1.25),need:c,hq:true,rb,style:(i+4)%8,color:PAL[(i+2)%5]}}
+// 물고기 80종 추가: 희귀도별 이름
+const NAMES=[['갈겨니 모래무지 돌고기 참마자 밀어 각시붕어 납자루 줄납자루 피라루치 버들개 꺽저기 퉁가리 자가사리 중고기 왜몰개 참붕어 떡붕어 치리 살치 끄리',10,20],
+ ['강준치 눈불개 꺽지 뱀장어 향어 백련어 초어 블루길 황쏘가리 열목어 대농갱이 꾸구리 어름치 금강모치 다묵장어 웅어 숭어 전어 농어 감성돔 참돔 우럭 광어 고등어',26,46],
+ ['무지개송어 황복 자라돔 방어 부시리 삼치 만새기 갈치 아귀 복어 해마 가오리 곰치 쥐치 날치 청새리상어 문어 오징어 랍스터 바다거북',65,110],
+ ['참다랑어 청새치 돛새치 개복치 귀상어 만타가오리 피라루쿠 아로와나 전기뱀장어 앨리게이터가아 대왕오징어 실러캔스',170,280],
+ ['백상아리 고래상어 용왕 잉어 무지개 용어',650,950]];
+const FCOL=['#9fc4d8','#c9c58a','#e07a4a','#8899cc','#5f8f4a','#d0b050','#e8899a','#54505f','#6fc4c0','#b07ad0','#e86a5a','#5a86c8'];
+NAMES.forEach(([names,lo,hi],r)=>{let list=names.split(' ');if(r===4)list=['백상아리','고래상어','용왕 잉어','무지개 용어'];list.forEach((n,i)=>{const k=FISH.length;
+ FISH.push([n,Math.round(lo+(hi-lo)*i/Math.max(1,list.length-1)),r,FCOL[(k*5+r)%12],Math.round((.65+r*.18+(k*7%10)*.035)*100)/100,/장어|갈치|곰치|새치|가아|뱀|삼치/.test(n)?1:0,k%3])})});
+// 광석 10종 추가
+[['은',420,17,'#e3ecf5'],['구리',650,20,'#d9783c'],['루비',1100,23,'#ff4a6a'],['사파이어',1900,26,'#3f7bff'],['에메랄드',3300,30,'#2fd38a'],['자수정',5800,34,'#b267ff'],['오팔',10000,38,'#ffd6f0'],['운석',18000,43,'#ff8a3c'],['미스릴',32000,48,'#9ffff0'],['별의 조각',60000,55,'#fff27a']].forEach(o=>ORE.push(o));
+// 작물 20종 추가 (필요한 누적 매출은 씨앗 값의 20배)
+'감자🥔 옥수수🌽 양파🧅 가지🍆 고추🌶️ 딸기🍓 포도🍇 복숭아🍑 파인애플🍍 망고🥭 바나나🍌 체리🍒 레몬🍋 키위🥝 코코넛🥥 아보카도🥑 버섯🍄 장미🌹 해바라기🌻 별꽃🌟'.split(' ').forEach((t,i)=>{const ch=[...t],k=ch.findIndex(c=>c.codePointAt(0)>0x2000&&!(c>='가'&&c<='힣')),name=ch.slice(0,k).join(''),emoji=ch.slice(k).join(''),seed=Math.round(6000*Math.pow(1.8,i));CROP.push([name,emoji,seed,200+i*25,seed*4])});
+const cropOpen=(s,c)=>c<5||s.total>=CROP[c][2]*20;
+// 업적: 이름, 값, 단계들. 하나 달성할 때마다 버는 돈 +3%
+const AC=[['누적 매출',s=>s.total,[1e3,1e5,1e7,1e9,1e11,1e13,1e15,1e17,1e19]],['건물 짓기',s=>s.plots.filter(Boolean).length,[3,8,16,24,32,48,64,80]],
+ ['손으로 만들기',s=>s.made>0?s.clicks:0,[100,500,2000,5000,10000,30000]],['물고기 잡기',s=>s.fishN,[5,30,100,300,700,1500]],['물고기 도감',s=>dexCount(s),[5,10,20,35,50,70,85,100]],
+ ['광석 캐기',s=>s.oreN,[10,100,500,1500,4000,10000]],['광산 깊이',s=>s.depth+1,[3,7,13,20,30,40]],['수확하기',s=>s.harvN,[5,30,100,300,800,2000]],
+ ['손님 주문',s=>s.ordN,[1,5,15,40,100,250]],['직원 뽑기',s=>s.staff,[1,5,10,20,35,50]],['환생',s=>s.rebirth,[1,2,3,5,8,12]],['마을 넓히기',s=>DIST.filter((_,d)=>distOpen(s,d)).length,[2,3,4,5]]];
+const achTotal=AC.reduce((a,c)=>a+c[2].length,0);
+function checkAch(s){const got=[];AC.forEach(([name,val,steps],i)=>{let n=s.ach[i]||0;while(n<steps.length&&val(s)>=steps[n]){n++;got.push(name+' '+n+'단계')}s.ach[i]=n});return got}
+const achCount=s=>AC.reduce((a,_,i)=>a+(s.ach[i]||0),0);
 
 const $=q=>document.querySelector(q),s=fresh(),cv=$('#cv'),g=cv.getContext('2d');
 let sel=-1,W=0,H=0,tw=80,cx=0,cy=0,T=0,started=Date.now(),parts=[],pops=[],trucks=[],pulse={},off=0;
 const wide=()=>innerWidth>=820;
 // 테스트 모드: 본사를 세운 상태로 시작 (false 로 바꾸면 처음부터)
 const TEST=false;
-if(TEST){Object.assign(s,{money:100000,total:100000,name:'테스트전자',tool:3});
- for(const[i,k]of[[5,'hq'],[6,'factory'],[9,'store'],[10,'shop'],[13,'stall']])s.plots[i]={k,lv:1}}
+// 테스트는 따로 저장해서 원래 게임 저장을 건드리지 않는다
+if(TEST){Object.assign(s,{money:1e20,total:1e20,rebirth:3,name:'테스트전자',tool:15});s.plots[5]={k:'hq',lv:4}}
 function fmt(n){n=Math.floor(n+1e-6);if(n<10000)return n.toLocaleString('ko-KR');
- for(const[v,u]of[[1e12,'조'],[1e8,'억'],[1e4,'만']])if(n>=v){const x=n/v;return(x>=100?Math.floor(x).toLocaleString('ko-KR'):Math.floor(x*10)/10)+u}}
+ for(const[v,u]of[[1e20,'해'],[1e16,'경'],[1e12,'조'],[1e8,'억'],[1e4,'만']])if(n>=v){const x=n/v;return(x>=100?Math.floor(x).toLocaleString('ko-KR'):Math.floor(x*10)/10)+u}}
 const num=v=>v<100?Math.floor(v*10)/10:fmt(v);
 
 /* ---------- 그림 ---------- */
-const shade=(c,k)=>{const n=parseInt(c.slice(1),16);return'rgb('+[n>>16,n>>8&255,n&255].map(v=>Math.max(0,Math.min(255,v*k))|0)+')'};
+const shade=(c,k)=>{const n=parseInt(c.slice(1),16),v=c[0]==='r'?c.match(/\d+/g).map(Number):[n>>16,n>>8&255,n&255];return'rgb('+v.map(v=>Math.max(0,Math.min(255,v*k))|0)+')'};
 function poly(g,c,pts){g.fillStyle=c;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()}
 // 바닥 중심 (x,y), 반폭 a, 높이 h 인 입체 상자
 function box(g,x,y,a,h,c){const b=a/2;poly(g,shade(c,.82),[[x-a,y],[x,y+b],[x,y+b-h],[x-a,y-h]]);poly(g,shade(c,.64),[[x+a,y],[x,y+b],[x,y+b-h],[x+a,y-h]]);poly(g,shade(c,1.1),[[x-a,y-h],[x,y+b-h],[x+a,y-h],[x,y-b-h]])}
@@ -260,12 +306,23 @@ function drawB(g,k,x,y,u,lv,t,name){const a=u*.34,grow=1+(lv-1)*.045;
   poly(g,'#e8543f',[[x-w,b-u*.34],[x,b-u*.5],[x+w,b-u*.34]]);ell(g,'#5fc4f0',x,b-u*.22,w*.5,w*.5);ell(g,Math.sin(t*9)>0?'#ffb020':'#ff6a20',x,b+u*.01,w*.6,u*.035);return h+u*.56}
  if(k==='space'){const h=u*.14*grow;box(g,x,y,a,h,'#4d5a86');wins(g,x,y,a,h,-1,4,1,'#7df0ff');wins(g,x,y,a,h,1,4,1,'#4fd0e8');const fy=y-h-u*.2+Math.sin(t*2)*u*.03;
   ell(g,'#7df0ff55',x,y-h-u*.02,a*.55,a*.24);ell(g,'#8b93b8',x,fy+u*.02,a*.85,a*.3);ell(g,'#dfe4f4',x,fy,a*.85,a*.27);g.fillStyle='#8fe8ff';g.beginPath();g.ellipse(x,fy-u*.02,a*.35,a*.32,0,Math.PI,0);g.fill();for(let i=0;i<5;i++)ell(g,(i+(t*4|0))%2?'#ffd95a':'#ff5a7a',x+(i-2)*a*.3,fy+u*.005,u*.015,u*.012);return h+u*.36}
+ const b0=B[k];if(b0&&b0.color)return drawNew(g,b0.style,b0.color,x,y,u,a,grow,t);
  return 0}
+function drawNew(g,st,c,x,y,u,a,grow,t){
+ if(st===0){const h=u*.5*grow;box(g,x,y,a*.6,h,c);wins(g,x,y,a*.6,h,-1,2,6,'#fff6c0');wins(g,x,y,a*.6,h,1,2,6,'#e8d98a');box(g,x,y-h,a*.4,u*.08,shade(c,1.3));g.fillStyle='#556';g.fillRect(x-1,y-h-u*.24,2,u*.14);ell(g,Math.sin(t*5)>0?'#ff5a5a':'#ffc0c0',x,y-h-u*.25,u*.025,u*.025);return h+u*.34}
+ if(st===1){const h=u*.14*grow;box(g,x,y,a,h,'#dfe4ee');wins(g,x,y,a,h,-1,4,1,c);wins(g,x,y,a,h,1,4,1,c);g.fillStyle=c;g.beginPath();g.arc(x,y-h,a*.72,Math.PI,0);g.ellipse(x,y-h,a*.72,a*.3,0,0,Math.PI);g.fill();ell(g,'#fff8',x-a*.25,y-h-a*.42,a*.16,a*.1);for(let i=-1;i<2;i++)ell(g,'#ffffffaa',x+i*a*.36,y-h-a*.1,a*.07,a*.07);return h+a*.85}
+ if(st===2){const h=u*.24*grow;for(const p of[-.5,0,.5]){box(g,x+a*p,y-h-u*.02,a*.13,u*.3*grow,shade(c,.8));ell(g,'#fff7',x+a*p+Math.sin(t*2+p*5)*2,y-h-u*.36*grow-u*.04,u*.04,u*.03)}box(g,x,y,a,h,c);wins(g,x,y,a,h,-1,3,1,'#fff6c0');wins(g,x,y,a,h,1,3,1,'#e8d98a');return h+u*.36}
+ if(st===3){const h=u*.2*grow;box(g,x,y,a,h,shade(c,1.15));wins(g,x,y,a,h,-1,2,1,'#4a5270');wins(g,x,y,a,h,1,3,1,'#3a4260');g.strokeStyle='#f2b134';g.lineWidth=3;g.beginPath();g.moveTo(x-a*.45,y-h);g.lineTo(x-a*.45,y-h-u*.34);g.lineTo(x+a*.5,y-h-u*.34);g.stroke();const q=x+a*(.15+.3*Math.sin(t));g.lineWidth=1;g.beginPath();g.moveTo(q,y-h-u*.34);g.lineTo(q,y-h-u*.17);g.stroke();box(g,q,y-h-u*.1,a*.17,u*.08,c);return h+u*.4}
+ if(st===4){const h=u*.1*grow;box(g,x,y,a,h,'#8b93a8');g.fillStyle=c;g.beginPath();g.moveTo(x-a*.28,y-h);g.lineTo(x-a*.28,y-h-u*.34);g.quadraticCurveTo(x,y-h-u*.6,x+a*.28,y-h-u*.34);g.lineTo(x+a*.28,y-h);g.fill();poly(g,shade(c,.7),[[x-a*.28,y-h-u*.14],[x-a*.55,y-h+u*.02],[x-a*.28,y-h]]);poly(g,shade(c,.6),[[x+a*.28,y-h-u*.14],[x+a*.55,y-h+u*.02],[x+a*.28,y-h]]);ell(g,'#dff4ff',x,y-h-u*.28,a*.14,a*.14);ell(g,Math.sin(t*10)>0?'#ffb020':'#ff6a20',x,y-h+u*.02,a*.22,u*.03);return h+u*.58}
+ if(st===5){const h=u*.16*grow;box(g,x,y,a*.8,h,shade(c,.85));wins(g,x,y,a*.8,h,-1,3,1,'#c8f4ff');wins(g,x,y,a*.8,h,1,3,1,'#9fdcf0');g.strokeStyle='#667';g.lineWidth=u*.025;g.beginPath();g.moveTo(x,y-h);g.lineTo(x,y-h-u*.28);g.stroke();const fy=y-h-u*.3;g.strokeStyle=c;g.lineWidth=u*.045;g.beginPath();g.ellipse(x,fy,a*.75,a*.26,Math.sin(t)*.15,0,7);g.stroke();ell(g,'#fff',x,fy,a*.2,a*.2);ell(g,'#ffd95a',x+Math.cos(t*3)*a*.75,fy+Math.sin(t*3)*a*.26,u*.025,u*.025);return h+u*.42}
+ if(st===6){const h=u*.46*grow;poly(g,shade(c,.85),[[x-a,y],[x,y+a/2],[x,y-h]]);poly(g,shade(c,.62),[[x+a,y],[x,y+a/2],[x,y-h]]);for(const q of[.25,.5]){g.strokeStyle='#ffffffaa';g.lineWidth=2;g.beginPath();g.moveTo(x-a*(1-q),y-h*q);g.lineTo(x,y+a/2*(1-q)-h*q);g.lineTo(x+a*(1-q),y-h*q);g.stroke()}ell(g,'#fff6a8',x,y-h-u*.05+Math.sin(t*3)*u*.02,u*.04,u*.05);return h+u*.14}
+ const h=u*.08*grow;box(g,x,y,a,h,'#5c5480');const cy0=y-h-u*.22;for(const[r,col]of[[.85,shade(c,.8)],[.66,c],[.46,shade(c,1.3)],[.26,'#fff']]){ell(g,col,x,cy0,a*r*.8,a*r)}for(let i=0;i<6;i++){const q=t*2+i;ell(g,'#fff',x+Math.cos(q)*a*.5,cy0+Math.sin(q)*a*.62,u*.014,u*.014)}return h+u*.22+a*.85}
 function tree(x,y,u){g.fillStyle='#7a5436';g.fillRect(x-u*.015,y-u*.08,u*.03,u*.08);ell(g,'#3f9152',x,y-u*.14,u*.08,u*.09);ell(g,'#52a864',x-u*.02,y-u*.17,u*.05,u*.05)}
 
 function layout(){const r=$('#view').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
- tw=Math.max(40,Math.min((W-4)/4.72,(H-100)/3.35,170));cx=W/2;cy=(H-8)/2+tw*.35}
+ tw=Math.max(40,Math.min((W-4)/4.72,(H-140)/3.35,170));cx=W/2;cy=(H-8)/2+tw*.35-18}
 const pos=i=>{const c=i%SIZE,r=i/SIZE|0;return[cx+(c-r)*tw/2,cy+(c+r-3)*tw/4]};
+const base=()=>s.dist*16,cur=()=>s.plots.slice(base(),base()+16);
 const diamond=(x,y,w,c)=>poly(g,c,[[x-w/2,y],[x,y+w/4],[x+w/2,y],[x,y-w/4]]);
 function road(p){ // 마을 둘레 도로 위의 점 (p: 0~4)
  const R=tw*2.2,q=((p%4)+4)%4,k=q|0,f=q-k,P=[[cx,cy-R/2],[cx+R,cy],[cx,cy+R/2],[cx-R,cy]];return[P[k][0]+(P[(k+1)%4][0]-P[k][0])*f,P[k][1]+(P[(k+1)%4][1]-P[k][1])*f]}
@@ -301,25 +358,25 @@ function walk(dt){while(walkers.length<s.staff){const a=Math.random()*16|0;walke
 function night(){const d=Math.max(0,-Math.cos(T/150*Math.PI*2));if(d<=0)return;g.fillStyle='rgba(12,20,60,'+d*.55+')';g.fillRect(0,off,W,H);
  g.globalAlpha=d;for(let i=0;i<30;i++)ell(g,'#fff',(i*97)%W,40+off+(i*53)%(H*.25),1+(i%3)*.4,1+(i%3)*.4);ell(g,'#fdf6c8',W-34,62+off,15,15);
  g.globalCompositeOperation='lighter';const glow=(x,y,r,c)=>{const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,c);q.addColorStop(1,'#0000');g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)};
- s.plots.forEach((p,i)=>{if(p){const[x,y]=pos(i);glow(x,y-tw*.14,tw*.45,'rgba(255,200,90,.55)')}});for(const t of trucks){const[x,y]=road(t.p);glow(x,y-tw*.06,tw*.24,'rgba(255,240,170,.7)')}
+ cur().forEach((p,i)=>{if(p){const[x,y]=pos(i);glow(x,y-tw*.14,tw*.45,'rgba(255,200,90,.55)')}});for(const t of trucks){const[x,y]=road(t.p);glow(x,y-tw*.06,tw*.24,'rgba(255,240,170,.7)')}
  g.globalCompositeOperation='source-over';g.globalAlpha=1}
 function draw(dt){
  const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#8fd0ff');sky.addColorStop(1,'#d9f2d0');g.fillStyle=sky;g.fillRect(0,0,W,H);
  ell(g,'#fff4b0',W-34,62,18,18);
  for(let i=0;i<4;i++){const x=((i*197+T*(6+i))%(W+120))-60,y=50+i*23;for(const[ox,oy,r]of[[0,0,14],[16,-6,17],[34,0,13]])ell(g,'#fffc',x+ox,y+oy,r,r*.7)}
  // 폰에서 메뉴가 고른 땅을 가리면 마을을 위로 올림
- const want=!wide()&&sel>=0?Math.max(0,pos(sel)[1]+tw*.35-($('#panel').offsetTop-$('#view').offsetTop)):0;off+=(want-off)*Math.min(1,dt*12);g.save();g.translate(0,-off);
+ const want=!wide()&&sel>=0?Math.max(0,pos(sel%16)[1]+tw*.35-($('#panel').offsetTop-$('#view').offsetTop)):0;off+=(want-off)*Math.min(1,dt*12);g.save();g.translate(0,-off);
  const G4=tw*4.85;poly(g,'#6a4a35',[[cx-G4/2,cy],[cx,cy+G4/4],[cx,cy+G4/4+tw*.16],[cx-G4/2,cy+tw*.16]]);poly(g,'#53392a',[[cx+G4/2,cy],[cx,cy+G4/4],[cx,cy+G4/4+tw*.16],[cx+G4/2,cy+tw*.16]]);
- diamond(cx,cy,G4,'#79c465');diamond(cx,cy,tw*4.72,'#c9cdd6');diamond(cx,cy,tw*4.66,'#5f6472');diamond(cx,cy,tw*4.14,'#c9cdd6');diamond(cx,cy,tw*4.08,'#c9d6a8');
+ diamond(cx,cy,G4,DIST[s.dist][4]);diamond(cx,cy,tw*4.72,'#c9cdd6');diamond(cx,cy,tw*4.66,'#5f6472');diamond(cx,cy,tw*4.14,'#c9cdd6');diamond(cx,cy,tw*4.08,'#c9d6a8');
  g.strokeStyle='#fff9';g.setLineDash([7,8]);g.lineWidth=1.5;g.beginPath();for(let i=0;i<=4;i++){const p=road(i);i?g.lineTo(...p):g.moveTo(...p)}g.stroke();g.setLineDash([]);
- for(let i=0;i<16;i++){const[x,y]=pos(i),p=s.plots[i];diamond(x,y,tw*.94,p?'#d8d3c6':((i%4)+(i/4|0))%2?'#8fd072':'#86c86a');if(i===sel){g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.moveTo(x-tw*.47,y);g.lineTo(x,y+tw*.235);g.lineTo(x+tw*.47,y);g.lineTo(x,y-tw*.235);g.closePath();g.stroke()}}
+ for(let i=0;i<16;i++){const[x,y]=pos(i),p=s.plots[base()+i];diamond(x,y,tw*.94,p?'#d8d3c6':DIST[s.dist][((i%4)+(i/4|0))%2?2:3]);if(i+base()===sel){g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.moveTo(x-tw*.47,y);g.lineTo(x,y+tw*.235);g.lineTo(x+tw*.47,y);g.lineTo(x,y-tw*.235);g.closePath();g.stroke()}}
  // 뒤쪽 트럭 → 건물 → 앞쪽 트럭
  if(rate(s,'sell')&&(s.stock>0||rate(s,'make'))){const want=Math.min(4,1+(count(s,'stall')+count(s,'store')+count(s,'port')*2)/2|0);while(trucks.length<want)trucks.push({c:trucks.length,p:trucks.length*4/want+Math.random()*.4})}else trucks=[];
  for(const t of trucks)t.p=(t.p+dt*.22)%4;
  const front=t=>road(t.p)[1]>cy;const order=a=>a.sort((a,b)=>road(a.p)[1]-road(b.p)[1]);order(trucks.filter(t=>!front(t))).forEach(t=>truck(t.p,t.c));
- [...Array(16).keys()].sort((i,j)=>(i%4+(i/4|0))-(j%4+(j/4|0))).forEach(i=>{const[x,y]=pos(i),p=s.plots[i];
+ [...Array(16).keys()].sort((i,j)=>(i%4+(i/4|0))-(j%4+(j/4|0))).forEach(i=>{const[x,y]=pos(i),p=s.plots[base()+i];
   if(!p){if(i*7%5<2)tree(x-tw*.22,y+tw*.02,tw);if(i*11%7<3)tree(x+tw*.2,y+tw*.05,tw*.8);return}
-  const q=pulse[i]?Math.sin(pulse[i]*Math.PI*3)*pulse[i]*.14:0;if(pulse[i])pulse[i]=Math.max(0,pulse[i]-dt*2);
+  const k=base()+i,q=pulse[k]?Math.sin(pulse[k]*Math.PI*3)*pulse[k]*.14:0;if(pulse[k])pulse[k]=Math.max(0,pulse[k]-dt*2);
   g.save();g.translate(x,y);g.scale(1+q,1-q);p.top=drawB(g,p.k,0,0,tw,p.lv,T+i,s.name);g.restore();
   if((p.k==='factory'||p.k==='robot'||p.k==='shop')&&Math.random()<dt*(p.k==='shop'?.8:2.5))parts.push({x:x+tw*(p.k==='shop'?.14:p.k==='factory'?.05:-.15),y:y-p.top-tw*(p.k==='factory'?.2:p.k==='robot'?.06:0),a:1});
   const ly=y+tw*.13;g.fillStyle='#1d2b4acc';g.beginPath();g.roundRect?g.roundRect(x-tw*.15,ly-tw*.065,tw*.3,tw*.13,9):g.rect(x-tw*.15,ly-tw*.065,tw*.3,tw*.13);g.fill();text(g,'Lv'+p.lv,x,ly,Math.max(9,tw*.095),'#fff');
@@ -327,7 +384,7 @@ function draw(dt){
  });
  order(trucks.filter(front)).forEach(t=>truck(t.p,t.c));
  // 빈 땅의 + 는 건물 위에 그려서 항상 보이게
- const can=['shop','stall'].some(k=>s.money>=buildCost(s,k));s.plots.forEach((p,i)=>{if(p)return;const[x,y]=pos(i);g.globalAlpha=s.plots.some((q,j)=>q&&Math.abs(x-pos(j)[0])<tw*.3&&y<pos(j)[1]&&y>pos(j)[1]-q.top)?.4:1;text(g,'+',x,y,tw*.22,can?'#fff':'#fffa',can?'#3c8a3c':'#1d2b4a55')});g.globalAlpha=1;
+ const can=['shop','stall'].some(k=>s.money>=buildCost(s,k));cur().forEach((p,i)=>{if(p)return;const[x,y]=pos(i);g.globalAlpha=cur().some((q,j)=>q&&Math.abs(x-pos(j)[0])<tw*.3&&y<pos(j)[1]&&y>pos(j)[1]-q.top)?.4:1;text(g,'+',x,y,tw*.22,can?'#fff':'#fffa',can?'#3c8a3c':'#1d2b4a55')});g.globalAlpha=1;
  walk(dt);
  parts=parts.filter(p=>(p.a-=dt*.55)>0);for(const p of parts){p.y-=dt*tw*.22;p.x+=dt*tw*.08;ell(g,'rgba(255,255,255,'+p.a*.75+')',p.x,p.y,tw*(.03+.07*(1-p.a)),tw*(.03+.06*(1-p.a)))}
  night();
@@ -338,16 +395,18 @@ function draw(dt){
 /* ---------- 메뉴 ---------- */
 const btn=(cls,act,cost,label,sub)=>`<button class="${cls}" data-act="${act}" data-cost="${cost}">${label}<small>${sub}</small></button>`;
 const effect=(k,lv)=>B[k].make?'초당 '+num(B[k].make*1.6**(lv-1))+'개 생산':B[k].sell?'초당 '+num(B[k].sell*1.6**(lv-1))+'개 판매':k==='lab'?'물건 값 +'+lv*20+'%':'물건 값 '+(1+.6*lv).toFixed(1)+'배';
-const HELP='<div class="info">1. <b>만들기</b> 버튼(스페이스바)으로 첫 돈을 벌어요.<br>2. 마을의 <b>빈 땅(+)</b>을 눌러 건물을 지어요.<br>3. <b>만드는 곳</b>과 <b>파는 곳</b>이 둘 다 있어야 자동으로 돈이 들어와요.<br>4. 건물을 눌러 <b>강화</b>해요.<br>· <b>창고</b>에는 공방·공장이 만들고 아직 못 판 물건이 쌓여요. 손으로 만든 건 바로 팔려요.<br>5. <b>본사</b>를 세워 회사를 차리고, 본사를 5등급으로 키우면 <b>대기업</b>!<br>· <b>🎣 낚시</b>: 찌를 던지고, 물었을 때(2초 안에) 낚기를 눌러요. <b>🍀 확률 강화</b>는 높은 등급이 잘 나와요. 20종을 다 모으면 칭호(버는 돈 1.5배)!<br>· <b>📋 손님 주문</b>을 받아 시간 안에 해내면 보상!<br>· <b>👷 직원</b>은 대신 만들어 줘요.<br>· 대기업이 되면 <b>✨ 환생</b>해서 더 크게 키워요.<br><br>· <b>⛏️ 광산</b>: 바위를 깨서 광석을 팔아요. <b>🌾 농장</b>: 씨앗을 심고 다 자라면 수확해요.<br><br>💾 게임은 이 기기에 <b>자동 저장</b>돼요.</div>';
+const HELP='<div class="info">1. <b>만들기</b> 버튼(스페이스바)으로 첫 돈을 벌어요.<br>2. 마을의 <b>빈 땅(+)</b>을 눌러 건물을 지어요.<br>3. <b>만드는 곳</b>과 <b>파는 곳</b>이 둘 다 있어야 자동으로 돈이 들어와요.<br>4. 건물을 눌러 <b>강화</b>해요.<br>· <b>창고</b>에는 공방·공장이 만들고 아직 못 판 물건이 쌓여요. 손으로 만든 건 바로 팔려요.<br>5. <b>본사</b>를 세워 회사를 차리고, 본사를 5등급으로 키우면 <b>대기업</b>!<br>· 본사가 있으면 아래 ◀ ▶ 로 <b>새 마을</b>에 갈 수 있어요 (누적 매출이 오르면 열려요, 최대 5곳).<br>· <b>업적</b>을 달성할 때마다 버는 돈 +3% (⚙️ 메뉴).<br>· <b>🎣 낚시</b>: 찌를 던지고, 물었을 때(2초 안에) 낚기를 눌러요. <b>🍀 확률 강화</b>는 높은 등급이 잘 나와요. 20종을 다 모으면 칭호(버는 돈 1.5배)!<br>· <b>📋 손님 주문</b>을 받아 시간 안에 해내면 보상!<br>· <b>👷 직원</b>은 대신 만들어 줘요.<br>· 대기업이 되면 <b>✨ 환생</b>해서 더 크게 키워요.<br><br>· <b>⛏️ 광산</b>: 바위를 깨서 광석을 팔아요. <b>🌾 농장</b>: 씨앗을 심고 다 자라면 수확해요.<br><br>💾 게임은 이 기기에 <b>자동 저장</b>돼요.</div>';
 let shown='';
 const sig=()=>sel+'|'+s.staff+s.rebirth+s.won+'|'+(sel<0?'':JSON.stringify(s.plots[sel]&&[s.plots[sel].k,s.plots[sel].lv]))+'|'+Object.keys(B).map(k=>+unlocked(s,k)+':'+buildCost(s,k)).join()+'|'+s.name;
 function panel(){shown=sig();const pt=$('#pt'),pb=$('#pb');$('#panel').classList.toggle('open',sel!==-1);
  if(sel===-2){staffPanel();return}
  if(sel===-3){rbPanel();return}
- if(sel===-4){pt.textContent='게임 방법';pb.innerHTML=HELP+'<button class="big del" data-act="reset">처음부터 새로 시작</button>';return}
+ if(sel===-4){pt.textContent='게임 방법';pt.textContent='메뉴';pb.innerHTML=`<button class="big" data-act="book">🏗️ 건물 ${Object.keys(B).length}종 모두 보기</button><div class="info">🏆 <b>업적 ${achCount(s)}/${achTotal}</b> · 버는 돈 +${3*achCount(s)}%</div>`+AC.map(([n,val,st],i)=>{const k=s.ach[i]||0;return`<div class="ach"><b>${n} ${k}/${st.length}</b><br>${k<st.length?fmt(val(s))+' / '+fmt(st[k]):'모두 달성!'}</div>`}).join('')+HELP+'<button class="big del" data-act="reset">처음부터 새로 시작</button>';return}
+ if(sel===-5){bookPanel();return}
  if(sel<0){pt.textContent='게임 방법';pb.innerHTML=HELP;return}
  const p=s.plots[sel];
- if(!p){pt.textContent='무엇을 지을까요?';pb.innerHTML='';for(const k in B){if(B[k].one&&count(s,k))continue;const ok=unlocked(s,k),row=document.createElement('div');row.className='row';
+ if(!p){pt.textContent='무엇을 지을까요?';pb.innerHTML='';const all=Object.keys(B).filter(k=>!(B[k].one&&count(s,k))),open=all.filter(k=>unlocked(s,k)).sort((a,b)=>B[b].cost-B[a].cost),lock=all.filter(k=>!unlocked(s,k)).sort((a,b)=>B[a].cost-B[b].cost).slice(0,4);
+   for(const k of[...open,...lock]){const ok=unlocked(s,k),row=document.createElement('div');row.className='row';
    if(B[k].rb>s.rebirth){row.innerHTML=`<div><b>✨ ${B[k].name}</b>🔒 환생 ${B[k].rb}번 하면 열려요</div>`;row.style.opacity=.55;pb.appendChild(row);continue}
    const why=B[k].hq&&!hqLv(s)?'본사를 세우면 열려요':'누적 매출 '+fmt(B[k].need)+'원에 열려요';
    row.innerHTML=`<canvas width="112" height="112"></canvas><div><b>${B[k].name}</b>${ok?B[k].desc+'<br>'+(B[k].make||B[k].sell?effect(k,1):''):'🔒 '+why}</div>`+(ok?btn('buy',k,buildCost(s,k),'짓기',fmt(buildCost(s,k))+'원'):'');
@@ -357,10 +416,16 @@ function panel(){shown=sig();const pt=$('#pt'),pb=$('#pb');$('#panel').classList
  pb.innerHTML=`<div class="info">지금: <b>${effect(p.k,p.lv)}</b>${max?'<br>최고 등급이에요!':'<br>강화하면: <b style="color:#27a266">'+effect(p.k,p.lv+1)+'</b>'}${p.k==='hq'?'<br>본사 5등급이 되면 대기업!':''}</div>`
   +(max?'':btn('big','up',upCost(p),'⬆ 강화하기',fmt(upCost(p))+'원'))+(p.k==='hq'?'':btn('big del','del',0,'철거하기','+'+fmt(B[p.k].cost*.5)+'원 돌려받음'));
 }
+function bookPanel(){const pb=$('#pb'),keys=Object.keys(B).sort((a,b)=>B[a].cost-B[b].cost);$('#pt').textContent='🏗️ 건물 '+keys.length+'종';pb.innerHTML='';
+ for(const k of keys){const b=B[k],ok=unlocked(s,k),row=document.createElement('div');row.className='row';
+  const why=[b.hq&&!hqLv(s)?'본사 필요':'',b.rb>s.rebirth?'환생 '+b.rb+'번':'',s.total<b.need?'누적 매출 '+fmt(b.need)+'원':''].filter(Boolean).join(' · ');
+  row.innerHTML=`<canvas width="112" height="112"></canvas><div><b>${b.name}</b>${b.make||b.sell?effect(k,1):b.desc}<br>${ok?'✅ 지을 수 있어요':'🔒 '+why}</div>`;
+  pb.appendChild(row);drawB(row.querySelector('canvas').getContext('2d'),k,56,k==='hq'?104:88,k==='hq'?104:128,1,1,'')}}
 function afford(){document.querySelectorAll('#pb button[data-cost]').forEach(b=>b.classList.toggle('no',s.money<+b.dataset.cost))}
 function nameForm(){$('#pt').textContent='회사 설립!';$('#pb').innerHTML='<div class="info">우리 회사 이름을 정해주세요.</div><input id="nm" maxlength="8" placeholder="예: 별빛전자" autocomplete="off"><button class="big" data-act="found">설립하기</button>';shown='name';setTimeout(()=>$('#nm')?.focus(),50)}
 let armed=0;
 $('#pb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.act;
+ if(a==='book'){sel=-5;panel();$('#pb').scrollTop=0;return}
  if(a==='found'){const c=buildCost(s,'hq');s.name=$('#nm').value.trim()||'우리전자';if(build(s,sel,'hq'))pulse[sel]=1;panel();return}
  if(a==='up'){const was=s.won;if(upgrade(s,sel)){pulse[sel]=1;panel();orderAdd('upgrade');if(!was&&s.won)win()}}
  else if(a==='del'){if(Date.now()-armed>3000){armed=Date.now();b.firstChild.textContent='한 번 더 누르면 철거';return}armed=0;demolish(s,sel);panel()}
@@ -377,9 +442,9 @@ function win(){const m=Math.floor((Date.now()-started)/60000),sec=Math.floor((Da
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top+off;let hit=-1;
  const dx=(x-cx)/(tw/2),dy=(y-cy)/(tw/4),c=Math.round((dy+3+dx)/2),row=Math.round((dy+3-dx)/2);if(c>=0&&c<4&&row>=0&&row<4)hit=row*4+c;
  // 높은 건물 몸통을 눌렀을 때: 앞쪽 건물부터 (빈 땅의 + 를 직접 누르면 빈 땅)
- const plus=s.plots.findIndex((p,i)=>!p&&Math.hypot(x-pos(i)[0],y-pos(i)[1])<tw*.15);
- if(plus>=0)hit=plus;else if(hit<0||!s.plots[hit]){let best=-1;s.plots.forEach((p,i)=>{if(!p)return;const[px,py]=pos(i);if(Math.abs(x-px)<tw*.24&&y<py&&y>py-p.top&&(best<0||py>pos(best)[1]))best=i});if(best>=0)hit=best}
- sel=hit===sel&&!wide()?-1:hit;panel();
+ const plus=cur().findIndex((p,i)=>!p&&Math.hypot(x-pos(i)[0],y-pos(i)[1])<tw*.15);
+ if(plus>=0)hit=plus;else if(hit<0||!cur()[hit]){let best=-1;cur().forEach((p,i)=>{if(!p)return;const[px,py]=pos(i);if(Math.abs(x-px)<tw*.24&&y<py&&y>py-p.top&&(best<0||py>pos(best)[1]))best=i});if(best>=0)hit=best}
+ if(hit>=0)hit+=base();sel=hit===sel&&!wide()?-1:hit;panel();
  afford()});
 
 /* ---------- 직원 · 환생 · 주문 ---------- */
@@ -391,10 +456,10 @@ const openSide=n=>{sel=sel===n?-1:n;panel();afford()};
 $('#staffbtn').onclick=()=>openSide(-2);$('#rbbtn').onclick=()=>openSide(-3);$('#setbtn').onclick=()=>openSide(-4);
 let toastT=0;function toast(h){const t=$('#toast');t.innerHTML=h;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2400)}
 let order=null,nextOrder=Date.now()+40000;
-const ORDER={click:n=>`만들기 버튼 ${n}번 누르기`,fish:n=>`물고기 ${n}마리 잡기`,upgrade:n=>`건물 ${n}번 강화하기`,earn:n=>`${fmt(n)}원 벌기`};
+const ORDER={click:n=>`만들기 버튼 ${n}번 누르기`,fish:n=>`물고기 ${n}마리 잡기`,upgrade:n=>`건물 ${n}번 강화하기`,earn:n=>`${fmt(n)}원 벌기`,dig:n=>`광석 ${n}개 캐기`,harvest:n=>`작물 ${n}개 수확하기`};
 function orderAdd(type){if(order&&order.on&&order.type===type){order.have++;orderCheck()}}
 function orderCheck(){if(!order||!order.on)return;if(order.type==='earn')order.have=s.total-order.base;
- if(order.have>=order.need){earn(s,order.reward);toast(`📋 주문 성공!<br>+${fmt(order.reward)}원`);order=null;nextOrder=Date.now()+30000}
+ if(order.have>=order.need){s.ordN++;earn(s,order.reward);toast(`📋 주문 성공!<br>+${fmt(order.reward)}원`);order=null;nextOrder=Date.now()+30000}
  else if(Date.now()>order.end){toast('⏰ 주문 시간이 끝났어요');order=null;nextOrder=Date.now()+20000}}
 let orderH='';
 function orderHud(){const now=Date.now();if(!order&&now>nextOrder){order=makeOrder(s);order.until=now+25000}
@@ -403,6 +468,7 @@ function orderHud(){const now=Date.now();if(!order&&now>nextOrder){order=makeOrd
  if(order)h=order.on?`<div><span>📋 ${ORDER[order.type](order.need)}<br>${order.type==='earn'?fmt(order.have):order.have}/${order.type==='earn'?fmt(order.need):order.need} · 남은 ${Math.max(0,Math.ceil((order.end-now)/1000))}초 · 보상 ${fmt(order.reward)}원</span></div>`
   :`<div><span>🔔 손님 주문: ${ORDER[order.type](order.need)} (${order.time}초)<br>보상 ${fmt(order.reward)}원</span><button>받기</button></div>`;
  if(h!==orderH){orderH=h;$('#order').innerHTML=h}}
+$('#dist').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=s.dist+ +b.dataset.d;if(!DIST[d])return;if(!distOpen(s,d)){toast(`🔒 ${DIST[d][0]}<br>누적 매출 ${fmt(DIST[d][1])}원이 되면 열려요`);return}s.dist=d;sel=-1;panel();pulse={};walkers=[];toast('🗺️ '+DIST[d][0])});
 $('#order').addEventListener('click',e=>{if(!e.target.closest('button')||!order||order.on)return;order.on=true;order.base=s.total;order.end=Date.now()+order.time*1000;orderHud()});
 
 /* ---------- 만들기 ---------- */
@@ -429,7 +495,7 @@ const fc=$('#fc'),f=fc.getContext('2d');let fishing=false,line=null,FW=0,FH=0,ac
 function flayout(){const r=$('#fview').getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);FW=r.width;FH=r.height;fc.width=FW*d;fc.height=FH*d;f.setTransform(d,0,0,d,0,0)}
 new ResizeObserver(flayout).observe($('#fview'));
 let loading=false;
-const TIPS=['물고기가 물면 2초 안에 낚기!','미끼를 강화하면 더 빨리 물어요','낚싯대를 강화하면 물고기 값이 올라요','황금 잉어는 아주 드물게 잡혀요'];
+const TIPS=['물고기가 물면 2초 안에 낚기!','미끼를 강화하면 더 빨리 물어요','낚싯대를 강화하면 물고기 값이 올라요','황금 잉어는 아주 드물게 잡혀요','못 잡은 물고기는 2배 더 잘 물어요','도감 50종·100종이면 더 좋은 칭호!'];
 function goFishing(){if(loading||fishing)return;loading=true;release();$('#loading .lf').textContent='🐟';$('#loading b').textContent='강으로 가는 중…';$('#loading small').textContent='팁: '+TIPS[Math.random()*TIPS.length|0];$('#loading').classList.add('open');
  setTimeout(()=>{enter();loading=false;$('#loading').classList.remove('open')},1500)}
 function enter(){release();sel=-1;panel();fishing=true;line=null;catchAnim=null;msg='낚시찌를 던져보세요';$('#fish').classList.add('open');flayout();fhud()}
@@ -437,7 +503,7 @@ function leave(){fishing=false;line=null;$('#fish').classList.remove('open')}
 function act(){const now=performance.now();if(now-actAt<250)return;actAt=now;
  if(!line){line=cast(s,now);castAnim=1;catchAnim=null;msg='기다리는 중… 찌가 쏙 들어가면 낚기!'}
  else{const r=reel(s,line,now);line=null;
-  if(r.ph==='bite'){orderAdd('fish');catchAnim={i:r.i,t:0,isNew:r.isNew};msg=`🐟 ${FISH[r.i][0]} 잡았다! +${fmt(r.v)}원${r.isNew?' · ✨새 물고기':''}`;if(r.got)setTimeout(titleWin,1200)}
+  if(r.ph==='bite'){orderAdd('fish');catchAnim={i:r.i,t:0,isNew:r.isNew};msg=`🐟 ${FISH[r.i][0]} 잡았다! +${fmt(r.v)}원${r.isNew?' · ✨새 물고기':''}`;if(r.got||r.isNew&&(dexCount(s)===50||dexCount(s)===100))setTimeout(titleWin,1200)}
   else msg=r.ph==='wait'?'너무 빨랐어요. 빈 찌만 올라왔어요':'물고기가 도망갔어요 💨'}
  fhud()}
 function fhud(){const ph=linePhase(line,performance.now());
@@ -506,10 +572,10 @@ function bobber(x,y,r,wl){f.save();if(wl!=null){f.beginPath();f.rect(x-r*4,y-r*8
  curve([[x,y-r*1.2],[x,y-r*2.9]],r*.28,'#2b3350');ell(f,'#ffb020',x,y-r*3,r*.34,r*.46);
  ell(f,'#1d2b4a',x,y,r*1.12,r*1.42);const half=(a,b,c)=>{const g=f.createRadialGradient(x-r*.4,y-r*.5,r*.1,x,y,r*1.6);g.addColorStop(0,c[0]);g.addColorStop(.5,c[1]);g.addColorStop(1,c[2]);f.fillStyle=g;f.beginPath();f.ellipse(x,y,r,r*1.3,0,a,b);f.fill()};
  half(Math.PI,Math.PI*2,['#ff9d8f','#ee3b32','#9c1b17']);half(0,Math.PI,['#ffffff','#eef2f8','#aab6c8']);f.fillStyle='#ffd95a';f.fillRect(x-r,y-r*.14,r*2,r*.28);ell(f,'#ffffffcc',x-r*.38,y-r*.62,r*.2,r*.38);f.restore()}
-function fancyFish(x,y,sz,c,t,long,f=fc.getContext('2d')){if(long){f.save();f.translate(x,y);f.scale(1.3,.62);fancyFish(0,0,sz,c,t,0,f);f.restore();return}const w=Math.sin(t*14)*sz*.16;
+function fancyFish(x,y,sz,c,t,long,f=fc.getContext('2d'),pat=0){if(long){f.save();f.translate(x,y);f.scale(1.3,.62);fancyFish(0,0,sz,c,t,0,f,pat);f.restore();return}const w=Math.sin(t*14)*sz*.16;
  poly(f,shade(c,.75),[[x+sz*.7,y],[x+sz*1.5,y-sz*.55+w],[x+sz*1.28,y+w],[x+sz*1.5,y+sz*.55+w]]);poly(f,shade(c,.75),[[x-sz*.3,y-sz*.4],[x+sz*.1,y-sz*.82],[x+sz*.5,y-sz*.3]]);
  ell(f,c,x,y,sz,sz*.52);ell(f,shade(c,1.3),x,y+sz*.18,sz*.8,sz*.27);f.strokeStyle=shade(c,.78);f.lineWidth=1.3;for(let i=0;i<3;i++)for(let j=0;j<2;j++){f.beginPath();f.arc(x-sz*.1+i*sz*.27,y-sz*.2+j*sz*.24,sz*.14,-1.2,1.2);f.stroke()}
- f.beginPath();f.arc(x-sz*.5,y,sz*.34,-1.2,1.2);f.stroke();ell(f,'#fff',x-sz*.62,y-sz*.1,sz*.15,sz*.15);ell(f,'#1a1a22',x-sz*.65,y-sz*.1,sz*.08,sz*.08);ell(f,'#ffffffaa',x-sz*.1,y-sz*.3,sz*.45,sz*.08)}
+ if(pat===1)for(let i=0;i<3;i++)ell(f,shade(c,.55),x-sz*.15+i*sz*.3,y-sz*.08,sz*.07,sz*.34);if(pat===2)for(let i=0;i<5;i++)ell(f,shade(c,.5),x-sz*.2+i*sz*.19,y-sz*.2+(i%2)*sz*.25,sz*.08,sz*.08);f.beginPath();f.arc(x-sz*.5,y,sz*.34,-1.2,1.2);f.stroke();ell(f,'#fff',x-sz*.62,y-sz*.1,sz*.15,sz*.15);ell(f,'#1a1a22',x-sz*.65,y-sz*.1,sz*.08,sz*.08);ell(f,'#ffffffaa',x-sz*.1,y-sz*.3,sz*.45,sz*.08)}
 function drawFish(dt){if(!FW)return;const now=performance.now(),ph=linePhase(line,now),wy=FH*.4,h=FH-wy,u=Math.min(FW,FH),k=u/360;
  scenery(wy);forest(wy);water(wy);
  const sx=Math.max(78*k,FW*.23),dy=wy+h*.34,bite=ph==='bite',bend=bite?-16+Math.sin(now/40)*5:0;
@@ -530,17 +596,17 @@ function drawFish(dt){if(!FW)return;const now=performance.now(),ph=linePhase(lin
  if(catchAnim){const c=catchAnim;c.t+=dt;const q=Math.min(1,c.t/.7),F=FISH[c.i],x=tx+(FW*.62-tx)*q,y=ty+(wy*.62-ty)*q-Math.sin(q*Math.PI)*u*.22,sz=u*.085*F[4];
   if(q===1){const gl=f.createRadialGradient(x,y,0,x,y,u*.27);gl.addColorStop(0,F[2]===4?'#fff3a0ff':'#ffffffee');gl.addColorStop(1,'#ffffff00');f.fillStyle=gl;f.fillRect(x-u*.3,y-u*.3,u*.6,u*.6);
    for(let i=0;i<6;i++){const a=T*1.2+i*1.047,d=u*.19;text(f,'✦',x+Math.cos(a)*d,y+Math.sin(a)*d*.65,u*.04,'#ffd12e')}text(f,F[0],x,y+u*.18,u*.065,'#fff','#1d2b4a');text(f,(c.isNew?'NEW! · ':'')+RAR[F[2]][0],x,y+u*.255,u*.042,'#fff',RAR[F[2]][2])}
-  fancyFish(x,y,sz,F[3],c.t,F[5]);if(c.t>2.4)catchAnim=null}}
+  fancyFish(x,y,sz,F[3],c.t,F[5],undefined,F[6]);if(c.t>2.4)catchAnim=null}}
 function goHome(){if(loading||!(fishing||place))return;loading=true;$('#home').classList.add('open');if(fishing)leave();place=null;$('#place').classList.remove('open');save();
  setTimeout(()=>{loading=false;$('#home').classList.remove('open')},1500)}
 function openDex(){line=null;catchAnim=null;msg='낚시찌를 던져보세요';const n=dexCount(s),g=$('#dg');g.innerHTML='';
- $('#dr').innerHTML=s.title?`🏅 칭호 <b>${TITLE}</b> 획득! 버는 돈 ${BOOST}배 적용 중`:`${n}/${FISH.length}종 · 모두 모으면 칭호 <b>${TITLE}</b> (버는 돈 ${BOOST}배)`;
+ const nx=TITLES.find(t=>n<t[0]&&!(s.title&&t[0]===20));$('#dr').innerHTML=`${n}/${FISH.length}종`+(titleName(s)?` · 🏅 <b>${titleName(s)}</b> 버는 돈 ${titleBoost(s)}배`:'')+(nx?`<br>${nx[0]}종 모으면 칭호 <b>${nx[1]}</b> (버는 돈 ${nx[2]}배)`:'');
  $('#dr').innerHTML+=`<div style="font-size:12px;font-weight:600;margin-top:4px">지금 확률: ${odds(s.luck).map((v,r)=>`<span style="color:${RAR[r][2]}">${RAR[r][0]} ${Math.round(v*1000)/10}%</span>`).join(' · ')}</div>`;
  FISH.forEach((F,i)=>{const have=s.dex[i],d=document.createElement('div');d.className='cell';d.innerHTML=`<canvas width="160" height="96"></canvas>${have?F[0]:'???'}<small style="color:${RAR[F[2]][2]}">${RAR[F[2]][0]}${have?' · '+have+'마리':''}</small>`;g.appendChild(d);
-  const c=d.querySelector('canvas').getContext('2d');c.scale(2,2);fancyFish(36,24,13+F[4]*7,have?F[3]:'#c9d1de',0,F[5],c);if(!have)text(c,'?',36,25,20,'#fff','#8894a8')});
+  const c=d.querySelector('canvas').getContext('2d');c.scale(2,2);fancyFish(36,24,13+F[4]*7,have?F[3]:'#c9d1de',0,F[5],c,have?F[6]:0);if(!have)text(c,'?',36,25,20,'#fff','#8894a8')});
  $('#dex').classList.add('open')}
 const closeDex=()=>$('#dex').classList.remove('open');
-function titleWin(){$('#win div').innerHTML=`<h1>🏅 칭호 획득!</h1><p>물고기 ${FISH.length}종을 모두 모았어요.<br><b>「${TITLE}」</b><br>이제부터 버는 돈이 <b>${BOOST}배</b>!</p><button class="big">좋아!</button>`;$('#win').style.display='flex';$('#win button').onclick=()=>$('#win').style.display='none'}
+function titleWin(){$('#win div').innerHTML=`<h1>🏅 칭호 획득!</h1><p>물고기 ${dexCount(s)}종을 모았어요.<br><b>「${titleName(s)}」</b><br>이제부터 버는 돈이 <b>${titleBoost(s)}배</b>!</p><button class="big">좋아!</button>`;$('#win').style.display='flex';$('#win button').onclick=()=>$('#win').style.display='none'}
 $('#dexbtn').onclick=openDex;$('#dexx').onclick=closeDex;
 $('#gofish').onclick=goFishing;$('#back').onclick=goHome;
 $('#act').addEventListener('pointerdown',e=>{e.preventDefault();act()});
@@ -556,7 +622,7 @@ function goPlace(n){if(loading||fishing||place)return;loading=true;release();con
 const pfloat=(x,y,t,c)=>pf.push({x:Math.max(70,Math.min(PW-70,x)),y,t,c,a:1.2});
 // 광산
 const grid=()=>{const s0=Math.min((PW-20)/MW,(PH-56)/MH,150);return{c:s0,x:(PW-s0*MW)/2,y:(PH-s0*MH)/2+16}};
-function hitRock(i){const r=dig(s,i);if(!r)return;const G=grid(),x=G.x+(i%MW+.5)*G.c,y=G.y+((i/MW|0)+.5)*G.c;shake[i]=1;
+function hitRock(i){const r=dig(s,i);if(!r)return;if(r.broke)orderAdd('dig');const G=grid(),x=G.x+(i%MW+.5)*G.c,y=G.y+((i/MW|0)+.5)*G.c;shake[i]=1;
  for(let k=0;k<(r.broke?14:5);k++)shards.push({x,y,vx:(Math.random()-.5)*260,vy:-Math.random()*220,a:1,c:r.broke?ORE[r.t][3]:'#b7a48c',r:2+Math.random()*4});
  if(r.broke)pfloat(x,y,`${ORE[r.t][0]} +${fmt(r.v)}원`,ORE[r.t][3]);if(r.cleared)pfloat(PW/2,PH/2,`⬇ ${s.depth+1}층으로!`,'#ffe35a');phud()}
 function drawMine(dt){const G=grid();const bg=m.createLinearGradient(0,0,0,PH);bg.addColorStop(0,'#3a2a22');bg.addColorStop(1,'#1a120f');m.fillStyle=bg;m.fillRect(0,0,PW,PH);
@@ -574,8 +640,8 @@ function drawMine(dt){const G=grid();const bg=m.createLinearGradient(0,0,0,PH);b
 const beds=()=>{const c=Math.min((PW-24)/3,(PH-24)/3,160);return{c,x:(PW-c*3)/2,y:(PH-c*3)/2}};
 function tapBed(i){const G=beds(),x=G.x+(i%3+.5)*G.c,y=G.y+((i/3|0)+.4)*G.c,p=s.farm[i];
  if(!p){if(plant(s,i,Date.now()))pfloat(x,y,'-'+fmt(seedCost(s,s.seed))+'원','#fff');else pfloat(x,y,'돈이 모자라요','#ff9d8f')}
- else{const v=harvest(s,i,Date.now());if(v){pfloat(x,y,`${CROP[p.c][0]} +${fmt(v)}원`,'#ffe35a')}else pfloat(x,y,`${Math.ceil(left(s,p,Date.now())/1000)}초 남음`,'#fff')}phud()}
-function farmAll(){const now=Date.now();let v=0,n=0;s.farm.forEach((p,i)=>{if(p){const g0=harvest(s,i,now);if(g0){v+=g0;n++}}});
+ else{const v=harvest(s,i,Date.now());if(v){orderAdd('harvest');pfloat(x,y,`${CROP[p.c][0]} +${fmt(v)}원`,'#ffe35a')}else pfloat(x,y,`${Math.ceil(left(s,p,Date.now())/1000)}초 남음`,'#fff')}phud()}
+function farmAll(){const now=Date.now();let v=0,n=0;s.farm.forEach((p,i)=>{if(p){const g0=harvest(s,i,now);if(g0){v+=g0;n++;orderAdd('harvest')}}});
  if(n)pfloat(PW/2,PH/2,`${n}칸 수확! +${fmt(v)}원`,'#ffe35a');else{let k=0;s.farm.forEach((p,i)=>{if(!p&&plant(s,i,now))k++});pfloat(PW/2,PH/2,k?`${k}칸 심었어요`:s.farm.every(Boolean)?'아직 자라는 중이에요':'돈이 모자라요','#fff')}phud()}
 function crop(c,x,y,u,q){const sw=Math.sin(T*2+x)*u*.01;if(q<.35){curve2([[x,y],[x+sw,y-u*.1]],u*.025,'#4f9a3c');ell(m,'#6fc250',x-u*.04+sw,y-u*.1,u*.045,u*.022);ell(m,'#6fc250',x+u*.04+sw,y-u*.11,u*.045,u*.022);return}
  const g1=.55+Math.min(1,q)*.45,ripe=q>=1,z=u*g1;
@@ -600,27 +666,28 @@ function drawPlace(dt){if(!PW)return;if(place==='mine')drawMine(dt);else drawFar
 function phud(){if(!place)return;const set=(q,h)=>{const b=$(q);if(b&&b.dataset.h!==h){b.innerHTML=h;b.dataset.h=h}return b},mt='💰 '+fmt(s.money)+'원';if($('#pm').textContent!==mt)$('#pm').textContent=mt;
  if(ctl!==place){ctl=place;$('#pctl').innerHTML=place==='mine'?'<div id="pmsg">바위를 눌러 깨세요 (컴퓨터: 스페이스바)</div><div class="prow"><button data-a="pick"></button><button data-a="ore"></button></div>'
    :'<div id="pmsg">씨앗을 고르고 밭을 누르세요</div><div class="prow seeds">'+CROP.map((c,i)=>`<button data-a="seed${i}"></button>`).join('')+'</div><button id="pall" data-a="all"></button><div class="prow"><button data-a="fert"></button></div>'}
- const up=(a,key,name,cost,eff)=>{const max=s[key]>=FMAX;set(`#pctl [data-a=${a}]`,`${name} Lv${s[key]}<small>${max?'최고':fmt(cost)+'원'} · ${eff}</small>`).classList.toggle('no',max||s.money<cost)};
+ const up=(a,key,name,cost,eff)=>{const max=s[key]>=UPMAX[key];set(`#pctl [data-a=${a}]`,`${name} Lv${s[key]}<small>${max?'최고':fmt(cost)+'원'} · ${eff}</small>`).classList.toggle('no',max||s.money<cost)};
  if(place==='mine'){up('pick','pick','⛏️ 곡괭이',upMineCost(s,'pick'),'힘 '+(1+s.pick));up('ore','ore','💎 광맥 탐지',upMineCost(s,'ore'),'좋은 광석 '+Math.round(oreOdds(s).slice(2).reduce((a,b)=>a+b,0)*100)+'%')}
- else{CROP.forEach((c,i)=>{const b=set(`#pctl [data-a=seed${i}]`,`${c[1]}<small>${c[0]}</small><small>${fmt(seedCost(s,i))}원</small>`);b.classList.toggle('pick',s.seed===i);b.classList.toggle('no',s.money<seedCost(s,i))});
+ else{const next=CROP.findIndex((_,i)=>!cropOpen(s,i));CROP.forEach((c,i)=>{const o=cropOpen(s,i),b=set(`#pctl [data-a=seed${i}]`,o?`${c[1]}<small>${c[0]}</small><small>${fmt(seedCost(s,i))}원</small>`:`🔒<small>${c[0]}</small><small>매출 ${fmt(c[2]*20)}</small>`);b.hidden=!o&&i!==next;b.classList.toggle('pick',s.seed===i);b.classList.toggle('no',!o||s.money<seedCost(s,i))});
   const now=Date.now(),ripe=s.farm.filter(p=>p&&!left(s,p,now)).length,C=CROP[s.seed];
   set('#pall',ripe?`🧺 모두 수확 (${ripe}칸)`:`🌱 빈 밭에 모두 심기<small>${C[0]} · ${num(growMs(s,s.seed)/1000)}초 뒤 ${fmt(cropValue(s,s.seed))}원</small>`);
   up('fert','fert','🧪 비료',upMineCost(s,'fert'),`자라는 시간 ${Math.round(Math.pow(.9,s.fert)*100)}%`)}}
 pc.addEventListener('pointerdown',e=>{e.preventDefault();const r=pc.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,G=place==='mine'?grid():beds(),cols=place==='mine'?MW:3,rows=place==='mine'?MH:3,c=Math.floor((x-G.x)/G.c),w=Math.floor((y-G.y)/G.c);
  if(c<0||w<0||c>=cols||w>=rows)return;place==='mine'?hitRock(w*cols+c):tapBed(w*cols+c)});
 $('#pctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
- if(a.startsWith('seed'))s.seed=+a[4];else if(a==='all')farmAll();else upMine(s,a);phud()});
+ if(a.startsWith('seed')){if(cropOpen(s,+a.slice(4)))s.seed=+a.slice(4)}else if(a==='all')farmAll();else upMine(s,a);phud()});
+$('#pctl').addEventListener('wheel',e=>{const r=e.target.closest('.seeds');if(r)r.scrollLeft+=e.deltaY},{passive:true});
 $('#gomine').onclick=()=>goPlace('mine');$('#gofarm').onclick=()=>goPlace('farm');$('#pback').onclick=()=>goHome();
 
 /* ---------- 저장 ---------- */
-const KEY='factory-kingdom-v1';
+const KEY=TEST?'factory-kingdom-test':'factory-kingdom-v1';
 function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&restore(s,d))return true}catch(e){}return false}
-if(!TEST&&load())setTimeout(()=>toast('💾 저장한 곳부터 이어서 해요'),300);
+if(load())setTimeout(()=>toast('💾 저장한 곳부터 이어서 해요'),300);
 setInterval(save,3000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>document.hidden&&save());
 
 /* ---------- 화면 갱신 ---------- */
-function goal(){if(s.won)return'🏆 대기업 달성! 마음껏 키워보세요';
+function goal(){if(s.won){const d=DIST.findIndex((_,i)=>!distOpen(s,i));return d>0?`🏆 대기업! 다음 마을: ${DIST[d][0]} (누적 매출 ${fmt(DIST[d][1])}원)`:'🏆 모든 마을이 열렸어요! 마음껏 키워보세요'}
  if(!count(s,'shop')&&!count(s,'factory'))return s.money<40&&!count(s,'stall')?'목표: 만들기 버튼으로 40원 모으기':'목표: 빈 땅(+)을 눌러 공방 짓기';
  if(!rate(s,'sell'))return'목표: 가판대 짓기 (30원)';
  if(!count(s,'factory'))return s.total<800?`목표: 누적 매출 800원 → 공장 열기 (${fmt(s.total)}원)`:'목표: 공장 짓기';
@@ -628,14 +695,17 @@ function goal(){if(s.won)return'🏆 대기업 달성! 마음껏 키워보세요
  return`목표: 본사 강화해서 대기업 되기 (${hqLv(s)}/5등급)`}
 function hud(){const m=rate(s,'make'),sl=rate(s,'sell'),pr=price(s);
  $('#money').textContent='💰 '+fmt(s.money)+'원';$('#ps').textContent='자동 수입 초당 '+num((s.stock>1?sl:Math.min(m,sl))*pr+s.staff*clickMake(s)*pr)+'원 · 물건 값 '+num(pr)+'원';
- $('#coname').textContent=s.name?s.name+' (주)':'나의 작업장';$('#stage').textContent=stage(s)+(TEST?' · 테스트':'');$('#ttl').textContent=s.title?'🏅 '+TITLE:'';
+ $('#coname').textContent=s.name?s.name+' (주)':'나의 작업장';$('#stage').textContent=stage(s)+(TEST?' · 테스트':'');$('#ttl').textContent=titleName(s)?'🏅 '+titleName(s):'';
+ const got=checkAch(s);if(got.length)toast('🏆 업적 달성! '+got[0]+(got.length>1?` 외 ${got.length-1}개`:'')+'<br>버는 돈 +'+3*got.length+'%');
+ const db=document.querySelectorAll('#dist button'),dn=(s.dist+1)+'. '+DIST[s.dist][0];if($('#dist b').textContent!==dn)$('#dist b').textContent=dn;db[0].disabled=!s.dist;db[1].disabled=s.dist>=DIST.length-1;
+ $('#dist').hidden=!hqLv(s);
  $('#goal').textContent=goal();
  $('#hint').textContent=!m&&!sl?'만드는 곳 + 파는 곳을 지으면 자동으로 벌어요':!m?'🔨 공방을 지으면 자동으로 만들어요':!sl?'⚠️ 팔 곳이 없어요! 가판대를 지으세요':m>sl*1.1?'📦 물건이 쌓여요 → 파는 곳을 늘리세요':sl>m*1.3?'🔨 물건이 모자라요 → 만드는 곳을 늘리세요':'✅ 생산과 판매가 잘 맞아요';
  $('#mk').textContent='생산 '+num(m)+'/초';$('#sl').textContent='판매 '+num(sl)+'/초';$('#st').textContent='창고 '+fmt(s.stock)+'/'+fmt(cap(s));
- const wm=s.wh>=MAXLV,wt=wm?'📦 창고 최대':`📦 창고 넓히기 ${fmt(whCost(s))}원`,wb=$('#wh');if(wb.textContent!==wt)wb.textContent=wt;wb.classList.toggle('no',wm||s.money<whCost(s));
+ const wm=s.wh>=HMAX,wt=wm?'📦 창고 최대':`📦 창고 넓히기 ${fmt(whCost(s))}원`,wb=$('#wh');if(wb.textContent!==wt)wb.textContent=wt;wb.classList.toggle('no',wm||s.money<whCost(s));
  $('#bar i').style.width=Math.min(100,s.stock/cap(s)*100)+'%';
  const mh=`✋ 만들기<small>한 번에 +${fmt(clickMake(s)*pr)}원</small>`;if(mk.dataset.h!==mh){mk.innerHTML=mh;mk.dataset.h=mh}
- const max=s.tool>=MAXLV,th=max?'🔧 도구 최고<small>Lv'+s.tool+'</small>':`🔧 도구 강화<small>${fmt(toolCost(s))}원 · Lv${s.tool}</small>`,tb=$('#tool');if(tb.dataset.h!==th){tb.innerHTML=th;tb.dataset.h=th}tb.classList.toggle('no',max||s.money<toolCost(s));
+ const max=s.tool>=HMAX,th=max?'🔧 도구 최고<small>Lv'+s.tool+'</small>':`🔧 도구 강화<small>${fmt(toolCost(s))}원 · Lv${s.tool}</small>`,tb=$('#tool');if(tb.dataset.h!==th){tb.innerHTML=th;tb.dataset.h=th}tb.classList.toggle('no',max||s.money<toolCost(s));
  orderHud();
  const sb=`👷<br>직원 ${s.staff}`,rb=`✨<br>환생${s.rebirth?' '+s.rebirth:''}`;for(const[q,h]of[['#staffbtn',sb],['#rbbtn',rb]]){const e=$(q);if(e.dataset.h!==h){e.innerHTML=h;e.dataset.h=h}}$('#rbbtn').classList.toggle('no',!s.won);
  if(shown!=='name'&&shown!==sig())panel();afford()}
